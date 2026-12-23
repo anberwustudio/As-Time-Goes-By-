@@ -257,7 +257,7 @@
     <div id="history-result-area" style="flex:1; overflow-y:auto; background:white; padding:15px; border-radius:10px; border:1px solid #eee;"></div>
 </div>
 
-<div id="admin-panel">
+<div id="admin-panel"><button type="button" onclick="BrandDesk.open()">品牌總表／寄售入庫</button>
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h2 style="margin:0;">⚙️ 管理中心</h2>
         <div style="display:flex; gap:10px;">
@@ -364,6 +364,7 @@
     </div>
 </div>
 
+<link rel="stylesheet" href="./brand/desk.css"><script src="./brand/core.js"></script><script src="./brand/output.js"></script><script src="./brand/desk.js"></script>
 <script>
     const firebaseConfig = {
         apiKey: "AIzaSyC2IAICewOcuIj3aWMO9AZpg3tj7AKXwfU",
@@ -404,6 +405,7 @@
 
     let barcodeString = "";
     document.addEventListener('keydown', (e) => {
+        if (document.querySelector("#brand-desk[open],#brand-preview[open]")) return;
         if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
 
         if (e.key === "Enter") {
@@ -421,6 +423,7 @@
         const foundEntry = findProductEntryById(val);
         const found = foundEntry ? foundEntry.item : null;
         const statusEl = document.getElementById('barcode-status');
+        if (found && BrandDesk.retired(foundEntry.cat)) { statusEl.innerText='此品牌已退櫃'; return; }
         if (found) {
             addCart(found.id);
             statusEl.innerText = `✅ 已掃描: ${formatProductDisplayName(found, foundEntry.cat)}`;
@@ -555,6 +558,7 @@
         if(jumpSelect) jumpSelect.innerHTML = '<option value="">快速跳轉分類...</option>';
         
         inv.forEach((cat, idx) => {
+            if (cat.consign?.retired) return;
             nav.innerHTML += `<div class="nav-btn" onclick="document.getElementById('c${idx}').scrollIntoView()">${cat.cat}</div>`;
             if(jumpSelect) jumpSelect.innerHTML += `<option value="ac${idx}">${cat.cat}</option>`;
             
@@ -758,6 +762,7 @@
 
     function addCart(id) {
         const entry = findProductEntryById(id);
+        if(entry && BrandDesk.retired(entry.cat)) return alert("此品牌已退櫃");
         if(entry) { cart.push({...entry.item, cat: entry.cat}); renderCart(); }
     }
 
@@ -787,6 +792,7 @@
         let foundEntry = null;
         if(item.productId) foundEntry = findProductEntryById(item.productId);
         if(!foundEntry && item.type !== 'custom') foundEntry = findProductEntryByNamePrice(item.name, item.price);
+        if(foundEntry && BrandDesk.retired(foundEntry.cat)) { alert("座位單內的退櫃品牌商品已略過"); return; }
         if(foundEntry) {
             cart.push({...foundEntry.item, cat: foundEntry.cat});
         } else {
@@ -843,6 +849,7 @@
     }
     
     function submitOrder(printAfter = false) {
+        if(cart.some(item => BrandDesk.retired(findProductEntryById(item.id)?.cat || item.cat))) return alert("購物車內有已退櫃商品，請先移除");
         if(!cart.length) return;
         const total = Number(document.getElementById('final-total').innerText);
         const orderDate = document.getElementById('backdate-mode').checked ? 
@@ -1093,6 +1100,7 @@
         const p = Number(document.getElementById('new-p').value);
         const s = Number(document.getElementById('new-s').value);
         const color = document.getElementById('new-color').value;
+        if(inv.find(group=>group.cat===catN)?.consign) return BrandDesk.manual(catN,{id,n,c,p,s,color});
         if(!n || !catN) return alert("請填寫品名");
         const category = inv.find(v => v.cat === catN);
         if(category) {
@@ -1139,6 +1147,7 @@
     }
 
     function deleteCategory(ci) {
+        if(inv[ci].consign) return alert('請在品牌總表使用「已退櫃」以保留庫存及批次紀錄');
         if(confirm(`確定刪除分類「${inv[ci].cat}」及其所有商品嗎？`)) {
             inv.splice(ci, 1);
             syncToDB();
